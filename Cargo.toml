@@ -1,0 +1,17 @@
+[package]
+name = "ptero-core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
+serde_yaml = "0.9"
+ring = "0.17"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", features = ["json"] }
+tar = "0.4"
+flate2 = "1"
+tiny_http = "0.12"
+zip = { version = "2", default-features = false, features = ["deflate"] }
