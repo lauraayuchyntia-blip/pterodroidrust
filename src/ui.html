@@ -1,0 +1,93 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Ptero Rust</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#323f4b;color:#cbd2d9;font:14px "IBM Plex Sans",system-ui,sans-serif}
+header{background:#1f2933;display:flex;align-items:center;justify-content:space-between;padding:0 14px;height:54px}header b{font-size:20px;color:#fff;cursor:pointer}header span{color:#9aa5b1;padding:8px;cursor:pointer}
+nav{background:#3f4d5a;display:flex;overflow:auto;box-shadow:0 2px 6px #0003}nav button{background:none;border-radius:0;margin:0;padding:13px 14px;color:#cbd2d9;white-space:nowrap}nav button.on{box-shadow:inset 0 -2px #06b6d4;color:#fff}
+main{padding:14px;max-width:900px;margin:auto}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#power{padding:12px 14px 0}#power button{flex:1}
+button{font:inherit;font-weight:500;color:#fff;background:#2563eb;border:1px solid #0003;border-radius:4px;padding:10px 14px;margin:3px 0;text-transform:uppercase;font-size:12px;letter-spacing:.04em}.g{background:#047857}.r{background:#b91c1c}.s{background:#52606d}
+input,textarea,select{font:inherit;width:100%;background:#52606d;color:#fff;border:2px solid #616e7c;border-radius:4px;padding:10px;margin:4px 0}small{text-transform:uppercase;font-size:11px;color:#9aa5b1}
+.card{background:#3f4d5a;border-radius:4px;margin-bottom:12px;padding:12px;box-shadow:0 2px 6px #0003}.card h3{margin:-12px -12px 10px;padding:10px 12px;background:#1f2933;border-radius:4px 4px 0 0;font-size:12px;text-transform:uppercase;font-weight:500}
+.srv{border-left:4px solid #ef4444;cursor:pointer}.srv.ONLINE{border-color:#10b981}.srv.STARTING{border-color:#eab308}
+.stat{background:#3f4d5a;border-left:4px solid #06b6d4;border-radius:4px;padding:10px 12px;flex:1;min-width:45%}.stat b{display:block;font-size:17px;color:#fff}
+pre{background:#131a20;border-radius:4px 4px 0 0;padding:10px;height:48vh;overflow:auto;white-space:pre-wrap;font:12px "IBM Plex Mono",monospace;margin:0}
+#cmd{margin:0 0 12px;border:0;border-radius:0 0 4px 4px;background:#1f2933}#toast{position:fixed;bottom:16px;left:12px;right:12px;background:#1f2933;border-left:4px solid #06b6d4;border-radius:4px;padding:12px;z-index:4;display:none}canvas{width:100%;height:80px}
+</style>
+<header><b id=home>Ptero Rust</b><div><span id=hs>Server</span><span id=ha>Admin</span></div></header>
+<nav id=nav></nav><div class=row id=power></div>
+<main id=main></main><div id=toast></div>
+<script>
+let token=location.hash.slice(1),id='',tab='Server',cwd='',timer;
+const $=i=>document.getElementById(i);
+function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+const btn=(t,fn,c='')=>el('button',{textContent:t,className:c,onclick:fn});
+const card=(t,...k)=>el('div',{className:'card'},el('h3',{textContent:t}),...k);
+const field=(ph,v='',type='text')=>el('input',{placeholder:ph,value:v,type});
+const area=(v='',rows=8)=>el('textarea',{value:v,rows});
+const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',4000)};
+async function call(cmd,x={},quiet){try{const r=await(await fetch('/api',{method:'POST',headers:{'X-Token':token},body:JSON.stringify({cmd,id,...x})})).json();
+if(r.error){if(r.error=='login dulu')login();else if(!quiet)toast(r.error);return}return r.ok}catch(e){if(!quiet)toast('Panel tidak bisa dihubungi. Buka lagi aplikasinya.')}}
+const act=async(cmd,x,ask)=>{if(ask&&!confirm(ask))return;const r=await call(cmd,x);if(r!==undefined)toast(typeof r=='string'?r:'Selesai');return r};
+const need=()=>{if(!id)toast('Pilih server dulu di menu Server');return !!id};
+for(const [t,c,cl] of [['Start','start','g'],['Restart','restart','s'],['Stop','stop','r']])$('power').append(btn(t,()=>need()&&act(c),cl));
+async function login(){clearInterval(timer);if(await call('fresh',{},true)){const n=field('Nama user'),w=field('Password (min. 8 karakter)','','password');
+$('main').replaceChildren(card('Buat akun pemilik',n,w,btn('Buat akun',async()=>{const r=await call('setup',{arg:n.value,text:w.value});if(r){token=r;location.hash=r;go('Server')}},'g')));return}const u=field('Nama user'),p=field('Password','','password'),k=field('Kode 2FA (kalau aktif)');
+$('main').replaceChildren(card('Masuk',el('p',{textContent:'Masuk dengan akun yang sudah dibuat.'}),u,p,k,
+btn('Masuk',async()=>{const r=await call('login',{arg:u.value,text:p.value,code:k.value});if(r){token=r;location.hash=r;go('Server')}})))}
+async function status(){if(!id)return;const s=await call('status',{},true);if(!s)return;const last=s.hist.at(-1)||[0,0];
+const set=(k,v)=>{const e=$(k);if(e)e.textContent=v};set('sState',s.state);set('sCpu',last[0]+'%');set('sRam',(s.ram||0)+' MB');if(tab!='Console')return;const log=await call('log',{},true),o=$('log');if(o&&log!==undefined&&o.textContent!=log){o.textContent=log;o.scrollTop=1e9}
+const c=$('graph');if(!c)return;const g=c.getContext('2d');g.clearRect(0,0,300,80);for(const [i,col] of [[0,'#47dbc0'],[1,'#60a5fa']]){const m=Math.max(100,...s.hist.map(p=>p[i]));g.strokeStyle=col;g.beginPath();s.hist.forEach((p,n)=>g.lineTo(n*5,78-p[i]/m*75));g.stroke()}}
+const pages={
+async Server(add){const list=await call('list');if(!list)return;
+const cn=field('Nama container'),ci=field('Image, contoh node:22-alpine'),cc=field('Perintah, contoh node index.js');
+const box=card('Container (image Docker tanpa egg)',cn,ci,cc,btn('Buat container',async()=>{if(!ci.value||!cc.value)return toast('Isi image dan perintah');id=cn.value;if(await act('create',{egg:JSON.stringify({name:'container',startup:cc.value,docker_images:{image:ci.value}}),memory:1024,port:8000,vars:{}})){await act('install');go('Console')}},'g'));
+for(const name of list){const info=el('small',{textContent:'...'}),c=el('div',{className:'card srv',onclick:()=>{id=name;cwd='';go('Console')}},el('b',{textContent:name}),el('br'),info);add(c);
+call('status',{id:name},true).then(x=>{if(!x)return;const l=x.hist.at(-1)||[0];c.classList.add(x.state);info.textContent=`${x.state} · CPU ${l[0]}% · RAM ${x.ram||0} MB`})}
+if(!list.length)add(el('p',{textContent:'Belum ada server.'}));add(box);
+const n=field('ID server (huruf, angka, -)'),f=field('','','file'),m=field('RAM MB',1024,'number'),p=field('Port',25565,'number'),v=area('{}',3);
+add(card('Buat server',n,el('small',{textContent:'File egg (.json)'}),f,el('small',{textContent:'RAM (MB) dan port'}),m,p,el('small',{textContent:'Variabel egg'}),v,
+btn('Buat server',async()=>{if(!f.files[0])return toast('Pilih file egg dulu');try{const vars=JSON.parse(v.value);id=n.value;if(await act('create',{egg:await f.files[0].text(),memory:+m.value,port:+p.value,vars})){await act('install');go('Console')}}catch(e){toast('Variabel egg bukan JSON yang benar')}},'g')))},
+Console(add){const c=field('Ketik perintah...');c.id='cmd';c.onkeydown=async e=>{if(e.key=='Enter'){await call('input',{arg:c.value});c.value=''}};
+const stat=(t,k)=>el('div',{className:'stat'},el('small',{textContent:t}),el('b',{id:k,textContent:'-'}));
+add(el('pre',{id:'log'}),c,el('div',{className:'row'},stat('Status','sState'),stat('Alamat','sAddr'),stat('CPU','sCpu'),stat('Memory','sRam')),el('br'),card('CPU (cyan) / Memory (biru)',el('canvas',{id:'graph',width:300,height:80})));
+call('info',{},true).then(i=>{const e=$('sAddr');if(e)e.textContent=i?'127.0.0.1:'+i.port:'-'})},
+async Files(add){const fs=(op,arg,x={})=>call('fs',{op,arg,...x}),full=n=>cwd?cwd+'/'+n:n,l=await fs('ls',cwd);if(!l)return;
+const up=field('','','file');up.onchange=async()=>{const f=up.files[0];toast('Mengunggah...');const r=await(await fetch(`/up?id=${id}&path=${encodeURIComponent(full(f.name))}`,{method:'POST',headers:{'X-Token':token},body:f})).json();if(r.error)toast(r.error);go('Files')};
+const make=(t,op)=>btn(t,async()=>{const n=prompt('Nama');if(n){await fs(op,full(n),{text:''});go('Files')}},'s');
+add(card('/'+cwd,el('div',{className:'row'},btn('Naik',()=>{cwd=cwd.split('/').slice(0,-1).join('/');go('Files')},'s'),make('Folder baru','mkdir'),make('File baru','write')),up));
+for(const f of l){const path=full(f.name),menu=el('div',{className:'row',hidden:true});
+const run=(op,x,ask)=>async()=>{if(ask&&!confirm(ask))return;await fs(op,path,x&&x());go('Files')};
+const to=()=>({to:prompt('Tujuan (path dari folder utama)',path)||path});
+if(!f.dir)menu.append(btn('Edit',async()=>{const t=await fs('read',path);if(t===undefined)return;const a=area(t,18);$('main').replaceChildren(card(path,a,btn('Simpan',async()=>{await fs('write',path,{text:a.value});go('Files')},'g'),btn('Batal',()=>go('Files'),'s')))}),
+btn('Unduh',()=>location.href=`/down?id=${id}&path=${encodeURIComponent(path)}&t=${token}`));
+menu.append(btn('Pindah',run('mv',to),'s'),btn('Salin',run('cp',to),'s'),btn('Zip',run('zip'),'s'),btn('Unzip',run('unzip'),'s'),btn('Hapus',run('rm',null,'Hapus '+path+'?'),'r'));
+add(el('div',{className:'card'},el('div',{textContent:(f.dir?'📁 ':'📄 ')+f.name,onclick:()=>{if(f.dir){cwd=path;go('Files')}else menu.hidden=!menu.hidden}}),f.dir?btn('Opsi',()=>menu.hidden=!menu.hidden,'s'):'',menu))}},
+async Backups(add){const l=await call('backups');if(!l)return;add(card('Backup',btn('Buat backup',async()=>{await act('backup');go('Backups')},'g'),...l.map(n=>btn('Pulihkan '+n,()=>act('restore',{arg:n},'Timpa file dengan isi '+n+'?'),'s'))))},
+async Schedules(add){const a=area(await call('schedules')||'[]');add(card('Jadwal',el('small',{textContent:'action: start, stop, restart, backup, command'}),a,btn('Simpan jadwal',()=>act('schedules',{text:a.value}),'g')))},
+async Databases(add){const out=el('pre',{style:'height:auto'});const q=async(c,ask)=>{if(ask&&!confirm(ask))return;out.textContent=await call(c)||'Gagal'};
+add(card('Database',el('small',{textContent:'MySQL dasar, tanpa AUTO_INCREMENT'}),el('br'),btn('Buat / ganti password',()=>q('dbcreate')),btn('Hapus database',()=>q('dbdelete','Hapus database beserta isinya?'),'r'),out))},
+async Network(add){const i=await call('info');if(!i)return;const p=field('Port utama',i.port,'number'),x=field('Port tambahan, pisahkan koma',(i.ports||[]).join(','));
+add(card('Alokasi port',el('small',{textContent:'Port utama'}),p,el('small',{textContent:'Port tambahan'}),x,btn('Simpan',()=>act('edit',{text:JSON.stringify({port:+p.value,ports:x.value.split(',').map(Number).filter(n=>n)})}),'g')))},
+async Startup(add){const i=await call('info');if(!i)return;add(card('Perintah startup',el('code',{textContent:i.startup})));
+const inputs=i.fields.map(([k,v])=>[k,field(k,v)]);for(const [k,f] of inputs)add(card(k,f));
+const img=el('select',{},...i.pilihan_image.map(v=>el('option',{textContent:v,selected:v==i.image})));add(card('Docker image',img,btn('Unduh image',()=>act('pull'),'s')));
+add(btn('Simpan startup',()=>act('edit',{text:JSON.stringify({image:img.value,vars:Object.fromEntries(inputs.map(([k,f])=>[k,f.value]))})}),'g'))},
+async Settings(add){const i=await call('info');if(!i)return;const m=field('RAM MB',i.memory,'number'),c=field('0 = bebas',i.cpu||0,'number'),mt=field('nama folder, pisahkan koma',(i.mounts||[]).join(','));
+add(card('Batas dan mount',el('small',{textContent:'Memory (MB)'}),m,el('small',{textContent:'CPU % (100 = 1 core)'}),c,el('small',{textContent:'Mount'}),mt,btn('Simpan',()=>act('edit',{text:JSON.stringify({memory:+m.value,cpu:+c.value,mounts:mt.value.split(',').map(x=>x.trim()).filter(x=>x)})}),'g')),
+card('Reinstall server',btn('Reinstall',()=>act('install',{},'Jalankan ulang skrip instalasi?'),'r')),
+card('Lainnya',btn('Export',()=>act('export'),'s'),btn('Suspend / aktifkan',()=>act('suspend'),'s'),btn('Hapus server',async()=>{if(await act('delete',{},'Hapus server dan semua filenya?')){id='';go('Server')}},'r')))},
+Admin(add){const n=field('Nama user'),p=field('Password (min. 8)','','password'),s=field('ID server, pisahkan koma'),out=el('pre',{style:'height:auto;max-height:40vh'});
+const show=async c=>{const r=await call(c);if(r)out.textContent=r.map(x=>typeof x=='string'?x:JSON.stringify(x)).join('\n')||'Kosong'};
+add(card('User',n,p,s,btn('Simpan user',()=>act('useradd',{arg:n.value,text:JSON.stringify({password:p.value,servers:s.value.split(',').map(x=>x.trim()).filter(x=>x)})}),'g'),btn('Hapus user',()=>act('userdel',{arg:n.value},'Hapus user?'),'r'),btn('Daftar user',()=>show('users'),'s'),btn('Aktivitas',()=>show('activity'),'s'),out),
+card('Keamanan dan akses',btn('Aktifkan 2FA akun ini',()=>act('2fa'),'s'),btn('Nyala/matikan akses LAN',()=>act('lan'),'s')));
+const from=field('idsumber/namafile'),to=field('ID server baru');add(card('Import server',from,to,btn('Import',()=>act('import',{id:to.value,arg:from.value}))));
+const mail=area('{"host":"smtp.gmail.com","user":"","password":"","from":"","to":""}',5);add(card('Email',mail,btn('Simpan',()=>act('smtp',{text:mail.value}),'g'),btn('Kirim tes',()=>act('testmail'),'s')))}};
+let turn=0;
+const subs=['Console','Files','Databases','Schedules','Backups','Network','Startup','Settings'];
+async function go(name){tab=name;const me=++turn,inside=subs.includes(name);if(inside&&!need())return go('Server');
+$('nav').replaceChildren(...(inside?subs:[]).map(n=>btn(n,()=>go(n),n==name?'on':'')));$('nav').querySelector('.on')?.scrollIntoView({block:'nearest',inline:'center'});
+$('power').style.display=name=='Console'?'':'none';$('home').textContent=inside?id:'Ptero Rust';$('main').replaceChildren();clearInterval(timer);
+await pages[name]((...e)=>{if(me==turn)$('main').append(...e)});
+if(me!=turn||!inside)return;timer=setInterval(status,2500);status()}
+$('home').onclick=$('hs').onclick=()=>go('Server');$('ha').onclick=()=>go('Admin');
+go('Server');
+</script>
