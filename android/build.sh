@@ -4,6 +4,11 @@ BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 JAR=$(ls "$ANDROID_HOME"/platforms/*/android.jar | sort -V | tail -1)
 rm -rf out; mkdir -p out/classes out/pkg
 REPO=https://packages.termux.dev/apt/termux-main
+# opensrv-mysql 0.7.0 tidak bisa di-compile untuk 32-bit: ubah satu baris setelah diunduh
+cargo fetch
+F=$(ls "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/opensrv-mysql-0.7.0/src/commands.rs)
+sed -i 's/take(size)(i)?/take(size as usize)(i)?/' $F
+grep -q 'take(size as usize)' $F
 for pair in aarch64:arm64-v8a:aarch64-linux-android arm:armeabi-v7a:armv7-linux-androideabi; do
   IFS=: read -r T ABI RUST <<< "$pair"
   L=out/pkg/lib/$ABI; D=out/deb-$T; mkdir -p "$L" "$D"
